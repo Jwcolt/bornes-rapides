@@ -7,7 +7,9 @@ from datetime import timezone
 csv.field_size_limit(10**9)
 STATIC = "https://transport.data.gouv.fr/resources/84013/download"
 DYN = "https://transport.data.gouv.fr/resources/84098/download"
-MOTORWAY = re.compile(r"\b(A\s?\d{1,2}[a-z]?|autoroute|aire d[eu']|aire\b|relais)\b", re.I)
+MOTORWAY_A = re.compile(r"(?<![A-Za-z0-9])A ?\d{1,2}[a-zA-Z]?(?![A-Za-z0-9])")  # code autoroute (A31, A 40...) sensible à la casse
+MOTORWAY_W = re.compile(r"\bautoroute\b|\baire d[eu's ]", re.I)
+def is_motorway(t): return bool(MOTORWAY_A.search(t) or MOTORWAY_W.search(t))
 
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
@@ -49,7 +51,7 @@ def main():
         else: s["u"] += 1
         t = parse_ts(d["horodatage"])
         if t and (s["t"] is None or t > parse_ts(s["t"])): s["t"] = t.isoformat(timespec="seconds")
-        s["hw"] = 1 if MOTORWAY.search(s["n"] + " " + s["a"]) else s["hw"]
+        s["hw"] = 1 if is_motorway(s["n"] + " " + s["a"]) else s["hw"]
     out = sorted(stations.values(), key=lambda s: (s["la"], s["lo"]))
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     json.dump({"generated": datetime.datetime.now(timezone.utc).isoformat(timespec="seconds"),

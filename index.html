@@ -22,6 +22,7 @@ a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10p
 <h1>⚡ Borne rapide</h1>
 <button class="main" id="go">Où me recharger ?</button>
 <div id="msg"></div>
+<div id="fresh" class="mu"></div>
 <div class="row">
  <label>Batterie %<input type="number" id="soc" value="30" min="1" max="100"></label>
  <label>Conso kWh/100<input type="number" id="cons" value="28" step="0.5" min="12" max="50"></label>
@@ -41,7 +42,8 @@ const $=id=>document.getElementById(id),R=Math.PI/180,USABLE=90,RESERVE=8;
 const BAD_OP=/atlante|evzen/i;let DATA=null;
 const km=(a,b,c,d)=>{const x=(c-a)*111.2,y=(d-b)*111.2*Math.cos((a+c)/2*R);return Math.hypot(x,y)};
 function ageStr(t){if(!t)return null;const m=(Date.now()-new Date(t))/6e4;if(m<1)return"à l'instant";if(m<60)return"il y a "+Math.round(m)+" min";if(m<2880)return"il y a "+Math.round(m/60)+" h";return"il y a "+Math.round(m/1440)+" j"}
-async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json",{cache:"no-cache"});DATA=await r.json();localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
+function showFresh(d){const m=(Date.now()-new Date(d.generated))/6e4,e=$("fresh");e.innerHTML="Données : "+ageStr(d.generated)+(m>60?" <b style=\"color:var(--ko)\">⚠ anciennes : les statuts peuvent avoir changé</b>":m>30?" <b style=\"color:var(--wa)\">(un peu ancien)</b>":"")}
+async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json",{cache:"no-cache"});DATA=await r.json();showFresh(DATA);localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);showFresh(DATA);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
 function pos(){return new Promise((ok,ko)=>{const s=$("sim").value;if(s){const[a,b]=s.split(",").map(Number);return ok({la:a,lo:b})}
  if(!navigator.geolocation)return ko(new Error("Pas de géolocalisation : choisis une position manuelle."));
  navigator.geolocation.getCurrentPosition(p=>ok({la:p.coords.latitude,lo:p.coords.longitude}),e=>ko(new Error("Position refusée ou indisponible ("+e.message+"). Utilise la position manuelle.")),{enableHighAccuracy:true,timeout:15000})})}
@@ -55,7 +57,7 @@ function render(d,p){
   if(dest){const dd=km(p.la,p.lo,dest[0],dest[1]),sd=km(s.la,s.lo,dest[0],dest[1]);if(sd>dd+3)continue;det=dist+sd-dd}
   L.push({s,dist,det})}
  const key=x=>(hwm==="pref"&&!x.s.hw?1000:0)+(x.det!=null?x.det*2+x.dist*.2:x.dist);L.sort((a,b)=>key(a)-key(b));L=L.slice(0,25);
- $("foot").innerHTML="Autonomie estimée : <b>"+Math.round(range)+" km</b> (batterie "+soc+" %, "+cons+" kWh/100, réserve "+RESERVE+" %, "+USABLE+" kWh utiles — estimation).<br>Distances à vol d'oiseau, pas par la route. « Autoroute » = déduit du nom/adresse, pas garanti. Données générées "+ageStr(d.generated)+".";
+ $("foot").innerHTML="Autonomie estimée : <b>"+Math.round(range)+" km</b> (batterie "+soc+" %, "+cons+" kWh/100, réserve "+RESERVE+" %, "+USABLE+" kWh utiles — estimation).<br>Distances à vol d'oiseau, pas par la route. Fichier de données généré "+ageStr(d.generated)+". « Autoroute » = code A.. ou « aire de/du » dans le nom/adresse.";
  if(!L.length){$("res").innerHTML="<p>Aucune borne trouvée. Élargis le rayon ou baisse la puissance.</p>";return}
  $("res").innerHTML=L.map(({s,dist,det})=>{const free=s.f,age=ageStr(s.t),ageH=s.t?(Date.now()-new Date(s.t))/36e5:null;
   const stale=BAD_OP.test(s.o)||ageH===null||ageH>24;let cls=free>0?"ok":(s.b>0?"ko":"wa");if(stale&&free>0)cls="wa";
