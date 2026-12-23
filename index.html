@@ -17,7 +17,7 @@ label{color:var(--mu);font-size:13px;display:flex;flex-direction:column;gap:3px}
 .mu{color:var(--mu);font-size:13px}.tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:99px;background:#222c38;margin-right:4px}
 .tag.hw{background:#1d3b5c}.tag.warn{background:#5c4313}.tag.bad{background:#5c1d1d}
 a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10px;background:#222c38;color:var(--tx);text-decoration:none}
-#msg{color:var(--wa);margin:8px 0}small{color:var(--mu)}
+#sug{position:absolute;left:0;right:0;top:100%;z-index:5;background:#1b2430;border-radius:10px;overflow:hidden}#sug div{padding:11px 12px;border-bottom:1px solid #2a3340}#msg{color:var(--wa);margin:8px 0}small{color:var(--mu)}
 </style></head><body>
 <h1>⚡ Borne rapide <small id="ver"></small></h1>
 <button class="main" id="go">Où me recharger ?</button>
@@ -32,6 +32,7 @@ a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10p
 </div>
 <div class="row">
  <label>Destination<select id="dest"><option value="">— aucune —</option><option value="45.3117,5.5733">Moirans (Paraboot)</option><option value="45.2417,6.3917">Les Karellis</option></select></label>
+ <label style="flex:1 1 100%;position:relative">Autre destination (ville de France)<input id="dq" type="search" autocomplete="off" autocapitalize="off" placeholder="ex. Chambéry, Lyon, Nancy…" style="width:100%"><div id="sug"></div></label>
  <label>Autoroute<select id="hw"><option value="pref">d'abord</option><option value="only">seulement</option><option value="all">peu importe</option></select></label>
 </div>
 <div class="row"><label>Position manuelle (simulation)<select id="sim"><option value="">GPS</option>
@@ -40,7 +41,7 @@ a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10p
 <p class="mu" id="foot"></p>
 <script>
 const $=id=>document.getElementById(id),R=Math.PI/180,RESERVE=8;
-const VERSION="v9 · 23/12 18:45";const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
+const VERSION="v10 · 23/12 20:10";const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
 const BAD_OP=/atlante|evzen/i;let DATA=null;
 const km=(a,b,c,d)=>{const x=(c-a)*111.2,y=(d-b)*111.2*Math.cos((a+c)/2*R);return Math.hypot(x,y)};
 function ageStr(t){if(!t)return null;const m=(Date.now()-new Date(t))/6e4;if(m<1)return"à l'instant";if(m<60)return"il y a "+Math.round(m)+" min";if(m<2880)return"il y a "+Math.round(m/60)+" h";return"il y a "+Math.round(m/1440)+" j"}
@@ -74,7 +75,7 @@ function pos(){return new Promise((ok,ko)=>{const s=$("sim").value;if(s){const[a
 async function run(){$("msg").textContent="";$("res").innerHTML="Recherche…";
  try{const d=await load();const live=liveMerge(d);const p=await pos();await live;render(d,p)}catch(e){$("res").innerHTML="";$("msg").textContent=e.message}}
 function render(d,p){
- const soc=+$("soc").value,cons=+$("cons").value,pw=+$("pw").value,rad=+$("rad").value,hwm=$("hw").value,dest=$("dest").value?$("dest").value.split(",").map(Number):null;
+ const soc=+$("soc").value,cons=+$("cons").value,pw=+$("pw").value,rad=+$("rad").value,hwm=$("hw").value,dest=CUSTOM?[CUSTOM.la,CUSTOM.lo]:($("dest").value?$("dest").value.split(",").map(Number):null);
  const USABLE=+$("cap").value||96,range=Math.max(0,(soc-RESERVE)/100*USABLE/cons*100);
  let L=[];for(const s of d.stations){if(s.p<pw)continue;const R_=(hwm==="pref"&&s.hw)?Math.max(rad,50):rad;if(Math.abs(s.la-p.la)>R_/100)continue;const dist=km(p.la,p.lo,s.la,s.lo);if(dist>R_)continue;
   if(hwm==="only"&&!s.hw)continue;let det=null;
@@ -93,6 +94,16 @@ function render(d,p){
   <div class="mu">${esc(s.a)}</div>
   <a class="btn" href="https://maps.apple.com/?daddr=${ll}&dirflg=d">Plans</a><a class="btn" href="https://waze.com/ul?ll=${ll}&navigate=yes">Waze</a></div>`}).join("")}
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let COM=null,CUSTOM=null;
+const norm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[-'’]/g," ").replace(/\s+/g," ").trim();
+async function loadCom(){if(COM)return COM;try{const r=await fetch("data/communes.json",{cache:"force-cache"});COM=(await r.json()).map(c=>({n:c[0],d:c[1],la:c[2],lo:c[3],p:c[4],k:norm(c[0])}))}catch(e){COM=[];$("sug").innerHTML='<div class="mu">Liste des villes indisponible</div>'}return COM}
+function pickDest(c){CUSTOM={la:c.la,lo:c.lo,name:c.n};$("dq").value=c.n+" ("+c.d+")";$("sug").innerHTML="";$("dest").value="";if(DATA&&$("res").innerHTML)run()}
+$("dq").addEventListener("input",async()=>{const q=norm($("dq").value);if(!q){CUSTOM=null;$("sug").innerHTML="";return}
+ const L=await loadCom();let a=[],b=[];for(const c of L){if(c.k.startsWith(q))a.push(c);else if(q.length>2&&c.k.includes(q))b.push(c);if(a.length>=8)break}
+ const R=a.concat(b).slice(0,8);$("sug").innerHTML=R.map((c,i)=>'<div data-i="'+i+'">'+esc(c.n)+' <span class="mu">('+c.d+') · '+c.p+' hab.</span></div>').join("");
+ [...$("sug").children].forEach((el,i)=>el.onclick=()=>pickDest(R[i]))});
+$("dest").addEventListener("change",()=>{if($("dest").value){CUSTOM=null;$("dq").value="";$("sug").innerHTML=""}});
 $("ver").textContent=VERSION;$("go").onclick=run;["soc","cons","cap","pw","rad","dest","hw","sim"].forEach(i=>$(i).addEventListener("change",()=>{if(DATA&&$("res").innerHTML)run()}));
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
