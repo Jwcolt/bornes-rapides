@@ -19,7 +19,7 @@ label{color:var(--mu);font-size:13px;display:flex;flex-direction:column;gap:3px}
 a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10px;background:#222c38;color:var(--tx);text-decoration:none}
 #msg{color:var(--wa);margin:8px 0}small{color:var(--mu)}
 </style></head><body>
-<h1>⚡ Borne rapide</h1>
+<h1>⚡ Borne rapide <small id="ver"></small></h1>
 <button class="main" id="go">Où me recharger ?</button>
 <div id="msg"></div>
 <div id="fresh" class="mu"></div>
@@ -39,12 +39,12 @@ a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10p
 <p class="mu" id="foot"></p>
 <script>
 const $=id=>document.getElementById(id),R=Math.PI/180,USABLE=90,RESERVE=8;
-const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
+const VERSION="v7 · 23/12 18:20";const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
 const BAD_OP=/atlante|evzen/i;let DATA=null;
 const km=(a,b,c,d)=>{const x=(c-a)*111.2,y=(d-b)*111.2*Math.cos((a+c)/2*R);return Math.hypot(x,y)};
 function ageStr(t){if(!t)return null;const m=(Date.now()-new Date(t))/6e4;if(m<1)return"à l'instant";if(m<60)return"il y a "+Math.round(m)+" min";if(m<2880)return"il y a "+Math.round(m/60)+" h";return"il y a "+Math.round(m/1440)+" j"}
 function showFresh(d){const m=(Date.now()-new Date(d.generated))/6e4,e=$("fresh");e.innerHTML=(LIVE_AT?"Statuts en direct : récupérés "+ageStr(new Date(LIVE_AT).toISOString())+" · base nationale mise à jour "+ageStr(new Date(LIVE_MAX).toISOString()):"Fichier GitHub : "+ageStr(d.generated))+(!LIVE_AT&&m>60?" <b style=\"color:var(--ko)\">⚠ anciennes : les statuts peuvent avoir changé</b>":!LIVE_AT&&m>30?" <b style=\"color:var(--wa)\">(un peu ancien)</b>":"")}
-async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json",{cache:"no-cache"});DATA=await r.json();showFresh(DATA);localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);showFresh(DATA);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
+async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json?v="+Date.now(),{cache:"no-store"});DATA=await r.json();showFresh(DATA);localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);showFresh(DATA);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
 
 function pts(v){v=(v||"").trim().replace(" ","T").replace(/(\.\d{3})\d+/,"$1");if(!/(Z|[+-]\d\d:?\d\d)$/.test(v))v+="Z";const t=Date.parse(v);return isNaN(t)?0:t}
 async function liveMerge(d){if(Date.now()-LIVE_AT<180000)return true;
@@ -52,13 +52,16 @@ async function liveMerge(d){if(Date.now()-LIVE_AT<180000)return true;
  try{$("msg").textContent="Statuts en direct : téléchargement (≈10 Mo)…";const r=await fetch(LIVE_URL,{signal:ac.signal,cache:"no-store"});if(!r.ok)throw new Error(r.status);
   const lines=(await r.text()).split("\n"),m=new Map();let mx=0;
   for(let n=1;n<lines.length;n++){const c=lines[n].split(",");if(c.length>=4)m.set(c[0],c)}
+  if(!d.stations.some(s=>s.i&&s.i.length))throw new Error("fichier de bornes obsolète (sans identifiants) : recharge l'app");
+  let matched=0,upd=0;
   for(const s of d.stations){if(!s.i)continue;let f=0,b=0,u=0,x=0,t=0,seen=0;
    for(const id of s.i){const c=m.get(id);if(!c){u++;continue}seen++;
     if(c[1]==="hors_service")x++;else if(c[2]==="libre"&&c[1]==="en_service")f++;else if(c[2]==="occupe")b++;else u++;
     const ts=pts(c[3]);if(ts>t)t=ts;if(ts>mx)mx=ts}
-   if(seen){s.f=f;s.b=b;s.u=u;s.x=x;s.t=t?new Date(t).toISOString():s.t}}
+   matched+=seen;if(seen){upd++;s.f=f;s.b=b;s.u=u;s.x=x;s.t=t?new Date(t).toISOString():s.t}}
+  if(matched<1000||!mx)throw new Error("aucun statut rattaché aux bornes ("+matched+" lus, "+m.size+" lignes)");
   LIVE_AT=Date.now();LIVE_MAX=mx;$("msg").textContent="";showFresh(d);return true}
- catch(e){$("msg").textContent="Statuts en direct indisponibles ("+(e.name==="AbortError"?"délai dépassé":e.message)+") : statuts du fichier GitHub utilisés.";return false}
+ catch(e){LIVE_AT=0;showFresh(d);$("msg").textContent="Statuts en direct NON mis à jour ("+(e.name==="AbortError"?"délai dépassé":e.message)+") : statuts du fichier GitHub utilisés, peut-être anciens.";return false}
  finally{clearTimeout(to)}}
 function pos(){return new Promise((ok,ko)=>{const s=$("sim").value;if(s){const[a,b]=s.split(",").map(Number);return ok({la:a,lo:b})}
  if(!navigator.geolocation)return ko(new Error("Pas de géolocalisation : choisis une position manuelle."));
@@ -85,6 +88,6 @@ function render(d,p){
   <div class="mu">${esc(s.a)}</div>
   <a class="btn" href="https://maps.apple.com/?daddr=${ll}&dirflg=d">Plans</a><a class="btn" href="https://waze.com/ul?ll=${ll}&navigate=yes">Waze</a></div>`}).join("")}
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-$("go").onclick=run;["soc","cons","pw","rad","dest","hw","sim"].forEach(i=>$(i).addEventListener("change",()=>{if(DATA&&$("res").innerHTML)run()}));
+$("ver").textContent=VERSION;$("go").onclick=run;["soc","cons","pw","rad","dest","hw","sim"].forEach(i=>$(i).addEventListener("change",()=>{if(DATA&&$("res").innerHTML)run()}));
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
