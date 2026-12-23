@@ -40,12 +40,16 @@ a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10p
 <p class="mu" id="foot"></p>
 <script>
 const $=id=>document.getElementById(id),R=Math.PI/180,RESERVE=8;
-const VERSION="v8 · 23/12 18:30";const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
+const VERSION="v9 · 23/12 18:45";const LIVE_URL="https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique";let LIVE_AT=0,LIVE_MAX=null;
 const BAD_OP=/atlante|evzen/i;let DATA=null;
 const km=(a,b,c,d)=>{const x=(c-a)*111.2,y=(d-b)*111.2*Math.cos((a+c)/2*R);return Math.hypot(x,y)};
 function ageStr(t){if(!t)return null;const m=(Date.now()-new Date(t))/6e4;if(m<1)return"à l'instant";if(m<60)return"il y a "+Math.round(m)+" min";if(m<2880)return"il y a "+Math.round(m/60)+" h";return"il y a "+Math.round(m/1440)+" j"}
 function showFresh(d){const m=(Date.now()-new Date(d.generated))/6e4,e=$("fresh");e.innerHTML=(LIVE_AT?"Statuts en direct : récupérés "+ageStr(new Date(LIVE_AT).toISOString())+" · base nationale mise à jour "+ageStr(new Date(LIVE_MAX).toISOString()):"Fichier GitHub : "+ageStr(d.generated))+(!LIVE_AT&&m>60?" <b style=\"color:var(--ko)\">⚠ anciennes : les statuts peuvent avoir changé</b>":!LIVE_AT&&m>30?" <b style=\"color:var(--wa)\">(un peu ancien)</b>":"")}
-async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json?v="+Date.now(),{cache:"no-store"});DATA=await r.json();showFresh(DATA);localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);showFresh(DATA);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
+async function load(){if(DATA)return DATA;let txt=null;
+ try{const r=await fetch("data/stations.json?v="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);txt=await r.text();DATA=JSON.parse(txt)}
+ catch(e){DATA=null;try{const m=await (await caches.open("bornes-data")).match("stations");if(m){DATA=await m.json();$("msg").textContent="Hors ligne : dernières données en cache."}}catch(_){}if(!DATA)throw e}
+ if(txt){try{localStorage.removeItem("st")}catch(_){}try{await (await caches.open("bornes-data")).put("stations",new Response(txt))}catch(_){}}
+ showFresh(DATA);return DATA}
 
 function pts(v){v=(v||"").trim().replace(" ","T").replace(/(\.\d{3})\d+/,"$1");if(!/(Z|[+-]\d\d:?\d\d)$/.test(v))v+="Z";const t=Date.parse(v);return isNaN(t)?0:t}
 async function liveMerge(d){if(Date.now()-LIVE_AT<180000)return true;
