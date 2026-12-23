@@ -41,8 +41,8 @@ def main():
         sid = r["id_station_itinerance"] or r["id_pdc_itinerance"]
         s = stations.setdefault(sid, {"n": r["nom_station"][:60], "o": (r["nom_operateur"] or r["nom_enseigne"])[:30],
             "a": r["adresse_station"][:90], "la": round(la, 5), "lo": round(lo, 5), "p": 0, "k": 0,
-            "f": 0, "b": 0, "u": 0, "x": 0, "t": None, "hw": 0, "pr": r["tarification"][:60] if r["tarification"] else ""})
-        s["p"] = max(s["p"], pw); s["k"] += 1
+            "i": [], "f": 0, "b": 0, "u": 0, "x": 0, "t": None, "hw": 0, "pr": r["tarification"][:60] if r["tarification"] else ""})
+        s["p"] = max(s["p"], pw); s["k"] += 1; s["i"].append(r["id_pdc_itinerance"])
         d = dyn.get(r["id_pdc_itinerance"])
         if not d: s["u"] += 1; continue
         if d["etat_pdc"] == "hors_service": s["x"] += 1
