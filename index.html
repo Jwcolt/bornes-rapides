@@ -68,20 +68,20 @@ async function run(){$("msg").textContent="";$("res").innerHTML="Recherche…";
 function render(d,p){
  const soc=+$("soc").value,cons=+$("cons").value,pw=+$("pw").value,rad=+$("rad").value,hwm=$("hw").value,dest=$("dest").value?$("dest").value.split(",").map(Number):null;
  const range=Math.max(0,(soc-RESERVE)/100*USABLE/cons*100);
- let L=[];for(const s of d.stations){if(s.p<pw)continue;if(Math.abs(s.la-p.la)>rad/100)continue;const dist=km(p.la,p.lo,s.la,s.lo);if(dist>rad)continue;
+ let L=[];for(const s of d.stations){if(s.p<pw)continue;const R_=(hwm==="pref"&&s.hw)?Math.max(rad,50):rad;if(Math.abs(s.la-p.la)>R_/100)continue;const dist=km(p.la,p.lo,s.la,s.lo);if(dist>R_)continue;
   if(hwm==="only"&&!s.hw)continue;let det=null;
   if(dest){const dd=km(p.la,p.lo,dest[0],dest[1]),sd=km(s.la,s.lo,dest[0],dest[1]);if(sd>dd+3)continue;det=dist+sd-dd}
   L.push({s,dist,det})}
  const key=x=>(hwm==="pref"&&!x.s.hw?1000:0)+(x.det!=null?x.det*2+x.dist*.2:x.dist);L.sort((a,b)=>key(a)-key(b));L=L.slice(0,25);
- $("foot").innerHTML="Autonomie estimée : <b>"+Math.round(range)+" km</b> (batterie "+soc+" %, "+cons+" kWh/100, réserve "+RESERVE+" %, "+USABLE+" kWh utiles — estimation).<br>Distances à vol d'oiseau, pas par la route. Fichier de données généré "+ageStr(d.generated)+". « Autoroute » = code A.. ou « aire de/du » dans le nom/adresse.";
+ $("foot").innerHTML="Autonomie estimée : <b>"+Math.round(range)+" km</b> (batterie "+soc+" %, "+cons+" kWh/100, réserve "+RESERVE+" %, "+USABLE+" kWh utiles — estimation).<br>Vert = au moins 1 libre ET statut de moins d'1 h ; orange = à vérifier ; rouge = tout occupé. En mode « autoroute d'abord », les aires sont cherchées jusqu'à 50 km. Distances à vol d'oiseau, pas par la route. Fichier de données généré "+ageStr(d.generated)+". « Autoroute » = code A.. ou « aire de/du » dans le nom/adresse.";
  if(!L.length){$("res").innerHTML="<p>Aucune borne trouvée. Élargis le rayon ou baisse la puissance.</p>";return}
  $("res").innerHTML=L.map(({s,dist,det})=>{const free=s.f,age=ageStr(s.t),ageH=s.t?(Date.now()-new Date(s.t))/36e5:null;
-  const stale=BAD_OP.test(s.o)||ageH===null||ageH>24;let cls=free>0?"ok":(s.b>0?"ko":"wa");if(stale&&free>0)cls="wa";
-  const out=dist>range?" far":"";const st=s.t===null&&s.f+s.b===0?"statut inconnu":free+" libre"+(free>1?"s":"")+" / "+s.k+(s.b?" · "+s.b+" occupée"+(s.b>1?"s":""):"")+(s.x?" · "+s.x+" HS":"");
+  const stale=BAD_OP.test(s.o)||ageH===null||ageH>1;const fresh=ageH!==null&&ageH<=1&&!BAD_OP.test(s.o);let cls=free>0?(fresh?"ok":"wa"):(s.b>0&&fresh?"ko":"wa");
+  const out=dist>range?" far":"";const st=s.t===null&&s.f+s.b===0?"statut inconnu":free+" libre"+(free>1?"s":"")+" / "+s.k+(s.b?" · "+s.b+" occupée"+(s.b>1?"s":""):"")+(s.x?" · "+s.x+" HS":"")+(s.u?" · "+s.u+" inconnue"+(s.u>1?"s":""):"");
   const ll=s.la+","+s.lo;return`<div class="card ${cls}${out}"><div class="top"><span class="nm">${esc(s.n)}</span><span class="dist">${dist.toFixed(1)} km</span></div>
   <div class="mu">${esc(s.o)} · jusqu'à ${s.p} kW · ${s.k} point${s.k>1?"s":""}${det!=null?" · détour ≈ "+Math.max(0,det).toFixed(0)+" km":""}</div>
   <div style="margin:6px 0"><b>${st}</b> <span class="mu">${age?"(statut "+age+")":""}</span></div>
-  <div>${s.hw?'<span class="tag hw">autoroute probable</span>':""}${stale?'<span class="tag warn">statut peu fiable</span>':""}${dist>range?'<span class="tag bad">hors autonomie</span>':""}</div>
+  <div>${s.hw?'<span class="tag hw">autoroute probable</span>':""}${stale?'<span class="tag warn">statut à vérifier (ancien ou réseau peu fiable)</span>':""}${dist>range?'<span class="tag bad">hors autonomie</span>':""}</div>
   <div class="mu">${esc(s.a)}</div>
   <a class="btn" href="https://maps.apple.com/?daddr=${ll}&dirflg=d">Plans</a><a class="btn" href="https://waze.com/ul?ll=${ll}&navigate=yes">Waze</a></div>`}).join("")}
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
