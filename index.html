@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- Auteur : Claude (2026-12-23) — PWA « Borne rapide » pour JM. Données : base nationale IRVE (transport.data.gouv.fr). -->
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b0f14">
+<title>Borne rapide</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--card:#151b23;--tx:#e8edf3;--mu:#8d99a8;--ok:#2ecc71;--wa:#f5a623;--ko:#ef5350;--ac:#4aa3ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 12px 40px}
+h1{font-size:20px;margin:14px 0 8px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button,select,input{font:inherit;color:var(--tx);background:var(--card);border:1px solid #2a3340;border-radius:10px;padding:10px 12px}
+button.main{background:var(--ac);color:#04121f;font-weight:700;width:100%;padding:16px;font-size:18px;border:0}
+label{color:var(--mu);font-size:13px;display:flex;flex-direction:column;gap:3px}input[type=number]{width:92px}
+.card{background:var(--card);border-radius:14px;padding:12px;margin:10px 0;border-left:6px solid var(--mu)}
+.card.ok{border-color:var(--ok)}.card.wa{border-color:var(--wa)}.card.ko{border-color:var(--ko)}.card.far{opacity:.55}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.nm{font-weight:700}.dist{font-weight:700;white-space:nowrap}
+.mu{color:var(--mu);font-size:13px}.tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:99px;background:#222c38;margin-right:4px}
+.tag.hw{background:#1d3b5c}.tag.warn{background:#5c4313}.tag.bad{background:#5c1d1d}
+a.btn{display:inline-block;margin:8px 8px 0 0;padding:9px 14px;border-radius:10px;background:#222c38;color:var(--tx);text-decoration:none}
+#msg{color:var(--wa);margin:8px 0}small{color:var(--mu)}
+</style></head><body>
+<h1>⚡ Borne rapide</h1>
+<button class="main" id="go">Où me recharger ?</button>
+<div id="msg"></div>
+<div class="row">
+ <label>Batterie %<input type="number" id="soc" value="30" min="1" max="100"></label>
+ <label>Conso kWh/100<input type="number" id="cons" value="28" step="0.5" min="12" max="50"></label>
+ <label>Puissance min<select id="pw"><option>50</option><option selected>100</option><option>150</option></select></label>
+ <label>Rayon km<input type="number" id="rad" value="25" min="2" max="80"></label>
+</div>
+<div class="row">
+ <label>Destination<select id="dest"><option value="">— aucune —</option><option value="45.3117,5.5733">Moirans (Paraboot)</option><option value="45.2417,6.3917">Les Karellis</option></select></label>
+ <label>Autoroute<select id="hw"><option value="pref">d'abord</option><option value="only">seulement</option><option value="all">peu importe</option></select></label>
+</div>
+<div class="row"><label>Position manuelle (simulation)<select id="sim"><option value="">GPS</option>
+<option value="48.17,6.45">Épinal</option><option value="47.64,6.15">Vesoul</option><option value="46.67,5.55">Lons-le-Saunier</option><option value="46.2,5.23">Bourg-en-Bresse</option><option value="45.28,6.35">Saint-Jean-de-Maurienne</option></select></label></div>
+<div id="res"></div>
+<p class="mu" id="foot"></p>
+<script>
+const $=id=>document.getElementById(id),R=Math.PI/180,USABLE=90,RESERVE=8;
+const BAD_OP=/atlante|evzen/i;let DATA=null;
+const km=(a,b,c,d)=>{const x=(c-a)*111.2,y=(d-b)*111.2*Math.cos((a+c)/2*R);return Math.hypot(x,y)};
+function ageStr(t){if(!t)return null;const m=(Date.now()-new Date(t))/6e4;if(m<1)return"à l'instant";if(m<60)return"il y a "+Math.round(m)+" min";if(m<2880)return"il y a "+Math.round(m/60)+" h";return"il y a "+Math.round(m/1440)+" j"}
+async function load(){if(DATA)return DATA;try{const r=await fetch("data/stations.json",{cache:"no-cache"});DATA=await r.json();localStorage.setItem("st",JSON.stringify(DATA))}catch(e){const c=localStorage.getItem("st");if(!c)throw e;DATA=JSON.parse(c);$("msg").textContent="Hors ligne : dernières données en cache."}return DATA}
+function pos(){return new Promise((ok,ko)=>{const s=$("sim").value;if(s){const[a,b]=s.split(",").map(Number);return ok({la:a,lo:b})}
+ if(!navigator.geolocation)return ko(new Error("Pas de géolocalisation : choisis une position manuelle."));
+ navigator.geolocation.getCurrentPosition(p=>ok({la:p.coords.latitude,lo:p.coords.longitude}),e=>ko(new Error("Position refusée ou indisponible ("+e.message+"). Utilise la position manuelle.")),{enableHighAccuracy:true,timeout:15000})})}
+async function run(){$("msg").textContent="";$("res").innerHTML="Recherche…";
+ try{const[d,p]=await Promise.all([load(),pos()]);render(d,p)}catch(e){$("res").innerHTML="";$("msg").textContent=e.message}}
+function render(d,p){
+ const soc=+$("soc").value,cons=+$("cons").value,pw=+$("pw").value,rad=+$("rad").value,hwm=$("hw").value,dest=$("dest").value?$("dest").value.split(",").map(Number):null;
+ const range=Math.max(0,(soc-RESERVE)/100*USABLE/cons*100);
+ let L=[];for(const s of d.stations){if(s.p<pw)continue;if(Math.abs(s.la-p.la)>rad/100)continue;const dist=km(p.la,p.lo,s.la,s.lo);if(dist>rad)continue;
+  if(hwm==="only"&&!s.hw)continue;let det=null;
+  if(dest){const dd=km(p.la,p.lo,dest[0],dest[1]),sd=km(s.la,s.lo,dest[0],dest[1]);if(sd>dd+3)continue;det=dist+sd-dd}
+  L.push({s,dist,det})}
+ const key=x=>(hwm==="pref"&&!x.s.hw?1000:0)+(x.det!=null?x.det*2+x.dist*.2:x.dist);L.sort((a,b)=>key(a)-key(b));L=L.slice(0,25);
+ $("foot").innerHTML="Autonomie estimée : <b>"+Math.round(range)+" km</b> (batterie "+soc+" %, "+cons+" kWh/100, réserve "+RESERVE+" %, "+USABLE+" kWh utiles — estimation).<br>Distances à vol d'oiseau, pas par la route. « Autoroute » = déduit du nom/adresse, pas garanti. Données générées "+ageStr(d.generated)+".";
+ if(!L.length){$("res").innerHTML="<p>Aucune borne trouvée. Élargis le rayon ou baisse la puissance.</p>";return}
+ $("res").innerHTML=L.map(({s,dist,det})=>{const free=s.f,age=ageStr(s.t),ageH=s.t?(Date.now()-new Date(s.t))/36e5:null;
+  const stale=BAD_OP.test(s.o)||ageH===null||ageH>24;let cls=free>0?"ok":(s.b>0?"ko":"wa");if(stale&&free>0)cls="wa";
+  const out=dist>range?" far":"";const st=s.t===null&&s.f+s.b===0?"statut inconnu":free+" libre"+(free>1?"s":"")+" / "+s.k+(s.b?" · "+s.b+" occupée"+(s.b>1?"s":""):"")+(s.x?" · "+s.x+" HS":"");
+  const ll=s.la+","+s.lo;return`<div class="card ${cls}${out}"><div class="top"><span class="nm">${esc(s.n)}</span><span class="dist">${dist.toFixed(1)} km</span></div>
+  <div class="mu">${esc(s.o)} · jusqu'à ${s.p} kW · ${s.k} point${s.k>1?"s":""}${det!=null?" · détour ≈ "+Math.max(0,det).toFixed(0)+" km":""}</div>
+  <div style="margin:6px 0"><b>${st}</b> <span class="mu">${age?"(statut "+age+")":""}</span></div>
+  <div>${s.hw?'<span class="tag hw">autoroute probable</span>':""}${stale?'<span class="tag warn">statut peu fiable</span>':""}${dist>range?'<span class="tag bad">hors autonomie</span>':""}</div>
+  <div class="mu">${esc(s.a)}</div>
+  <a class="btn" href="https://maps.apple.com/?daddr=${ll}&dirflg=d">Plans</a><a class="btn" href="https://waze.com/ul?ll=${ll}&navigate=yes">Waze</a></div>`}).join("")}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("go").onclick=run;["soc","cons","pw","rad","dest","hw","sim"].forEach(i=>$(i).addEventListener("change",()=>{if(DATA&&$("res").innerHTML)run()}));
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
